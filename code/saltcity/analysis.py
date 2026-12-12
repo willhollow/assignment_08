@@ -40,8 +40,20 @@ def busy_table(orders: pd.DataFrame, shop: str | None = None) -> pd.DataFrame:
     - `.reindex(index=DAY_NAMES, columns=OPEN_HOURS, fill_value=0)` puts every
       day and hour in order, even ones with no orders.
     """
-    # TODO: your code here
-    pass
+    frame = orders if shop is None else orders.loc[orders["shop"] == shop]
+    table = frame.copy()
+    table["day"] = table["timestamp"].dt.dayofweek.map(
+        dict(enumerate(DAY_NAMES))
+    )
+    table["hour"] = table["timestamp"].dt.hour
+    out = table.pivot_table(
+        index="day",
+        columns="hour",
+        values="order_id",
+        aggfunc="count",
+        fill_value=0,
+    )
+    return out.reindex(index=DAY_NAMES, columns=OPEN_HOURS, fill_value=0)
 
 
 def reason_table(visits: pd.DataFrame, shop: str | None = None) -> pd.DataFrame:
@@ -52,8 +64,17 @@ def reason_table(visits: pd.DataFrame, shop: str | None = None) -> pd.DataFrame:
     Built like busy_table, with `reason` instead of the day and `hour` truncated
     to a whole number (`.astype(int)`).
     """
-    # TODO: your code here
-    pass
+    frame = visits if shop is None else visits.loc[visits["shop"] == shop]
+    table = frame.copy()
+    table["hour"] = table["timestamp"].dt.hour
+    out = table.pivot_table(
+        index="reason",
+        columns="hour",
+        values="order_id",
+        aggfunc="count",
+        fill_value=0,
+    )
+    return out.reindex(index=REASONS, columns=OPEN_HOURS, fill_value=0)
 
 
 def monthly_sales(orders: pd.DataFrame, by: str = "shop") -> pd.DataFrame:
@@ -70,8 +91,16 @@ def monthly_sales(orders: pd.DataFrame, by: str = "shop") -> pd.DataFrame:
     - `groupby(["month", by])` and `.agg(sales=("total", "sum"),
       orders=("order_id", "count"))`, then `reset_index()`.
     """
-    # TODO: your code here
-    pass
+    frame = orders.copy()
+    frame["month"] = frame["timestamp"].dt.strftime("%Y-%m")
+    out = (
+        frame.groupby(["month", by])
+        .agg(sales=("total", "sum"), orders=("order_id", "count"))
+        .reset_index()
+        .sort_values(["month", by])
+    )
+    out["sales"] = out["sales"].round(2)
+    return out
 
 
 def members_by_zip(customers: pd.DataFrame) -> pd.DataFrame:
@@ -80,8 +109,17 @@ def members_by_zip(customers: pd.DataFrame) -> pd.DataFrame:
     `customers` comes from add_zips (it has `home_zip`). Members whose home is in
     no ZIP are left out.
     """
-    # TODO: your code here
-    pass
+    out = (
+        customers.dropna(subset=["home_zip"])
+        .groupby("home_zip")
+        .size()
+        .rename("members")
+        .reset_index()
+        .rename(columns={"home_zip": "zip"})
+        .sort_values(["members", "zip"], ascending=[False, True])
+        .reset_index(drop=True)
+    )
+    return out
 
 
 def add_anchor_zip(visits: pd.DataFrame) -> pd.DataFrame:
@@ -95,8 +133,16 @@ def add_anchor_zip(visits: pd.DataFrame) -> pd.DataFrame:
     `np.select` with those two conditions and `default=None` builds it in one
     line. A new DataFrame; `visits` is not changed.
     """
-    # TODO: your code here
-    pass
+    result = visits.copy()
+    result["anchor_zip"] = np.select(
+        [
+            result["reason"].isin(WORKDAY_REASONS),
+            result["reason"].eq(NEAR_HOME),
+        ],
+        [result["work_zip"], result["home_zip"]],
+        default=None,
+    )
+    return result
 
 
 def demand_by_zip(visits: pd.DataFrame) -> pd.DataFrame:
@@ -106,8 +152,18 @@ def demand_by_zip(visits: pd.DataFrame) -> pd.DataFrame:
     Calls add_anchor_zip, then counts `anchor_zip` like members_by_zip counts
     `home_zip`.
     """
-    # TODO: your code here
-    pass
+    anchored = add_anchor_zip(visits)
+    out = (
+        anchored.dropna(subset=["anchor_zip"])
+        .groupby("anchor_zip")
+        .size()
+        .rename("visits")
+        .reset_index()
+        .rename(columns={"anchor_zip": "zip"})
+        .sort_values(["visits", "zip"], ascending=[False, True])
+        .reset_index(drop=True)
+    )
+    return out
 
 
 def site_scores(demand: pd.DataFrame, zips: gpd.GeoDataFrame,
